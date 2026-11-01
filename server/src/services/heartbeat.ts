@@ -400,6 +400,8 @@ import {
 import { conflict, HttpError, notFound } from "../errors.js";
 
 import { logger } from "../middleware/logger.js";
+import { isAgentDirectoryCopy } from "./agent-directory-working-copies.js";
+import { redirectClaudeAutoMemory } from "./managed-claude-memory.js";
 import { publishLiveEvent } from "./live-events.js";
 
 import {
@@ -3737,6 +3739,10 @@ export function heartbeatService(
           prepareInstructions: async nativeLifecyclePolicy => {
             runtimeConfig = await prepareWithAgentDirectoryDeferral(() => preparedInstructions.prepare({ runtimeConfig, nativeRuntimeResolution, hasInstructionFilesystem, nativeLifecyclePolicy }),
               { waitMs: runOptions.nativeRestartRecovery ? REATTACH_AGENT_DIRECTORY_WAIT_MS : 0 });
+            const agentDirectoryCopy = preparedInstructions.instructionCopy;
+            if (managedAiRuntime?.home && agent.adapterType === "claude_local" && agentDirectoryCopy && isAgentDirectoryCopy(agentDirectoryCopy)) {
+              await redirectClaudeAutoMemory(managedAiRuntime.home, agentDirectoryCopy.executionRoot);
+            }
             return { runtimeConfig, instructionCopy: preparedInstructions.instructionCopy };
           },
         });

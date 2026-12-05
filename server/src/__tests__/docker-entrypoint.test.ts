@@ -86,8 +86,8 @@ function installStubs(ids: StubOptions) {
   );
 }
 
-async function runEntrypoint(env: Record<string, string> = {}) {
-  const result = await execFileAsync("sh", [ENTRYPOINT, "echo", "ENTRYPOINT-CMD-RAN"], {
+async function runEntrypoint(env: Record<string, string> = {}, args: string[] = ["echo", "ENTRYPOINT-CMD-RAN"]) {
+  const result = await execFileAsync("sh", [ENTRYPOINT, ...args], {
     env: { PATH: `${stubDir}:${process.env.PATH}`, ...env },
   });
   const calls = existsSync(logFile) ? readFileSync(logFile, "utf8") : "";
@@ -382,5 +382,21 @@ describe("docker-entrypoint.sh", () => {
     expect(stdout).toContain("ENTRYPOINT-CMD-RAN");
     expect(stderr).toContain("running unprivileged as 1000:1001; cannot remap to requested 1000:1000");
     expect(calls).toBe("");
+  });
+
+  it("exports ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1 before dropping privileges via gosu", async () => {
+    installStubs({ uid: 0, gid: 0 });
+
+    const { stdout } = await runEntrypoint({}, ["env"]);
+
+    expect(stdout).toContain("ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1");
+  });
+
+  it("exports ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1 on the unprivileged direct-exec path too", async () => {
+    installStubs({ uid: 1000, gid: 1000 });
+
+    const { stdout } = await runEntrypoint({}, ["env"]);
+
+    expect(stdout).toContain("ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1");
   });
 });

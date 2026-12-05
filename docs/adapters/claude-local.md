@@ -132,6 +132,18 @@ This differs from [`codex_local`](/adapters/codex-local), where a
 Paperclip-managed sandbox run uploads a host-owned `CODEX_HOME/auth.json` and
 therefore shadows any Codex login already present inside the sandbox image.
 
+## User-scope settings on the ACP lane
+
+The ACP bridge launches Claude Code through `acpx`, which defaults to
+`--setting-sources project,local` and skips the user-scope `~/.claude/settings.json`
+(or `CLAUDE_CONFIG_DIR/settings.json` for a managed run). Set
+`ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1` in the server process environment to widen
+this to `user,project,local`, matching the default `claude-agent-acp` ships
+with. The provided `scripts/docker-entrypoint.sh` sets this for the container
+image. The variable is read by `acpx` from `process.env` at call time and
+applies to every Claude ACP session the process starts, including unmanaged
+host connections.
+
 ## Sandbox memory limits
 
 A sandbox has a fixed memory limit. When a tool command (for example a type

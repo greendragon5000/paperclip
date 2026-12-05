@@ -13,6 +13,8 @@ log "starting"
 PUID=${USER_UID:-1000}
 PGID=${USER_GID:-1000}
 
+export ACPX_CLAUDE_INCLUDE_USER_SETTINGS=1
+
 # Without root we can neither remap the node user (usermod/groupmod/chown)
 # nor switch users (gosu needs CAP_SETUID/CAP_SETGID), so exec directly.
 # This covers Kubernetes restricted PodSecurity (runAsNonRoot + runAsUser)

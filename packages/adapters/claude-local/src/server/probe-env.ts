@@ -144,6 +144,7 @@ export async function buildLocalAdapterTestProbeEnv(input: {
   callerEnv: Record<string, string>;
   trustedEnv?: NodeJS.ProcessEnv;
   commandName?: string;
+  managedAiConnection?: boolean;
 }): Promise<LocalProbeEnvironment> {
   const trustedEnv = input.trustedEnv ?? process.env;
   const commandName = input.commandName ?? "claude";
@@ -159,6 +160,10 @@ export async function buildLocalAdapterTestProbeEnv(input: {
     if (isNonEmptyString(value)) {
       env[key] = value;
     }
+  }
+
+  if (input.managedAiConnection && !isNonEmptyString(env.ANTHROPIC_API_KEY)) {
+    env.ANTHROPIC_API_KEY = "";
   }
 
   // Proxy values come from the trusted input only. A caller-supplied proxy key

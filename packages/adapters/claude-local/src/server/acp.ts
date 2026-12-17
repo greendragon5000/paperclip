@@ -768,6 +768,7 @@ export async function probeClaudeAcpSandboxLogin(input: {
     const built = await buildLocalAdapterTestProbeEnv({
       callerEnv,
       trustedEnv: process.env,
+      managedAiConnection: Boolean(config.managedAiConnection),
     });
     if (!built.command) {
       return [buildAcpLoginProbeUnavailableCheck("Claude is not installed on the Paperclip host.")];

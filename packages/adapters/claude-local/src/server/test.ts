@@ -135,7 +135,11 @@ export async function testEnvironment(
   // env sanitization.
   const localProbe = targetIsRemote
     ? null
-    : await buildLocalAdapterTestProbeEnv({ callerEnv: env, trustedEnv: process.env });
+    : await buildLocalAdapterTestProbeEnv({
+        callerEnv: env,
+        trustedEnv: process.env,
+        managedAiConnection: Boolean(config.managedAiConnection),
+      });
   let cleanupManagedProbe: (() => Promise<void>) | undefined;
   try {
     checks.push(

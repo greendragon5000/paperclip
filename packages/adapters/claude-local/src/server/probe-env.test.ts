@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runChildProcess } from "@paperclipai/adapter-utils/server-utils";
 import { buildLocalAdapterTestProbeEnv } from "./probe-env.js";
 
 const tempDirs: string[] = [];
@@ -138,5 +140,102 @@ describe("buildLocalAdapterTestProbeEnv", () => {
     for (const key of Object.keys(built.env)) {
       expect(key.toUpperCase()).not.toContain("PROXY");
     }
+  });
+
+  it("blanks ANTHROPIC_API_KEY for a managed connection when the config supplies no key", async () => {
+    const { dir } = await makeTrustedPathWithClaude();
+    const built = await buildLocalAdapterTestProbeEnv({
+      callerEnv: {},
+      trustedEnv: { PATH: dir },
+      managedAiConnection: true,
+    });
+    expect(built.env.ANTHROPIC_API_KEY).toBe("");
+  });
+
+  it("keeps a config-supplied ANTHROPIC_API_KEY for a managed connection", async () => {
+    const { dir } = await makeTrustedPathWithClaude();
+    const built = await buildLocalAdapterTestProbeEnv({
+      callerEnv: { ANTHROPIC_API_KEY: "config-supplied-key" },
+      trustedEnv: { PATH: dir },
+      managedAiConnection: true,
+    });
+    expect(built.env.ANTHROPIC_API_KEY).toBe("config-supplied-key");
+  });
+
+  it("does not add ANTHROPIC_API_KEY when managedAiConnection is absent", async () => {
+    const { dir } = await makeTrustedPathWithClaude();
+    const built = await buildLocalAdapterTestProbeEnv({
+      callerEnv: {},
+      trustedEnv: { PATH: dir },
+    });
+    expect("ANTHROPIC_API_KEY" in built.env).toBe(false);
+  });
+});
+
+describe("buildLocalAdapterTestProbeEnv managed-connection probe child, real spawn", () => {
+  const originalHostApiKey = process.env.ANTHROPIC_API_KEY;
+
+  afterEach(() => {
+    if (originalHostApiKey === undefined) {
+      delete process.env.ANTHROPIC_API_KEY;
+    } else {
+      process.env.ANTHROPIC_API_KEY = originalHostApiKey;
+    }
+  });
+
+  it("stops a stray host ANTHROPIC_API_KEY from reaching the probe child on a managed connection, independent of its value", async () => {
+    process.env.ANTHROPIC_API_KEY = `sk-ant-usr-stray-${randomUUID()}`;
+
+    const built = await buildLocalAdapterTestProbeEnv({
+      callerEnv: {},
+      trustedEnv: process.env,
+      managedAiConnection: true,
+    });
+
+    const result = await runChildProcess(
+      randomUUID(),
+      process.execPath,
+      ["-e", "process.stdout.write(JSON.stringify({ hasKey: 'ANTHROPIC_API_KEY' in process.env, value: process.env.ANTHROPIC_API_KEY }))"],
+      {
+        cwd: process.cwd(),
+        env: built.env,
+        timeoutSec: 5,
+        graceSec: 1,
+        onLog: async () => {},
+      },
+    );
+
+    expect(result.exitCode).toBe(0);
+    const childView = JSON.parse(result.stdout) as { hasKey: boolean; value: string };
+    expect(childView.hasKey).toBe(true);
+    expect(childView.value).toBe("");
+  });
+
+  it("still lets a stray host ANTHROPIC_API_KEY reach the probe child when the connection is not managed", async () => {
+    const strayValue = `sk-ant-usr-stray-${randomUUID()}`;
+    process.env.ANTHROPIC_API_KEY = strayValue;
+
+    const built = await buildLocalAdapterTestProbeEnv({
+      callerEnv: {},
+      trustedEnv: process.env,
+      managedAiConnection: false,
+    });
+
+    const result = await runChildProcess(
+      randomUUID(),
+      process.execPath,
+      ["-e", "process.stdout.write(JSON.stringify({ value: process.env.ANTHROPIC_API_KEY }))"],
+      {
+        cwd: process.cwd(),
+        env: built.env,
+        timeoutSec: 5,
+        graceSec: 1,
+        onLog: async () => {},
+      },
+    );
+
+    expect(result.exitCode).toBe(0);
+    const childView = JSON.parse(result.stdout) as { value: string };
+    expect(childView.value).toBe(strayValue);
   });
 });
